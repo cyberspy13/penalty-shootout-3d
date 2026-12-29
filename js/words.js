@@ -48,7 +48,8 @@
         if (!now) return;
         t += dt;
         if (t > life + 0.3) { holder.remove(now); now = null; return; }
-        const far = 6, tall = 2 * far * Math.tan(camera.fov * Math.PI / 360), wide = tall * camera.aspect;
+        // Close to the camera, so that the net and the players never get in front of the words.
+        const far = 2.2, tall = 2 * far * Math.tan(camera.fov * Math.PI / 360), wide = tall * camera.aspect;
         const size = Math.min(tall * 0.20, wide * 0.80 / now.userData.width);
         now.scale.setScalar(size);
         now.position.set(0, tall * (camera.aspect < 1 ? 0.29 : 0.235), -far); now.rotation.set(-0.06, Math.sin(t * 1.4) * 0.20, 0);
