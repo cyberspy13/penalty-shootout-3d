@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Penalty Shoot-out 3D</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="A 3D football game for phone, tablet and computer. Be the goalkeeper and swipe to dive, or take the penalties yourself from any distance.">
+<meta name="theme-color" content="#0c1a14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Penalty 3D">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta property="og:title" content="Penalty Shoot-out 3D">
+<meta property="og:description" content="Swipe to dive, or take the penalties yourself. A 3D football game for phone, tablet and computer.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cyberspy13.github.io/penalty-shootout-3d/">
+<meta property="og:image" content="https://cyberspy13.github.io/penalty-shootout-3d/icons/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preload" href="fonts/barlow-condensed-800-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="pitch" aria-label="The football pitch"></canvas>
+
+<div id="loading" role="status"><p>Getting the stadium ready</p></div>
+
+<form id="menu" class="panel" autocomplete="off" hidden>
+  <h1>Penalty Shoot-out 3D</h1>
+
+  <div class="options">
+  <fieldset class="roles">
+    <legend>Play as</legend>
+    <label><input type="radio" name="role" value="keeper"><span class="key"><b>Goalkeeper</b><small>The AI shoots, you save</small></span></label>
+    <label><input type="radio" name="role" value="taker"><span class="key"><b>Penalty taker</b><small>You shoot, the AI saves</small></span></label>
+  </fieldset>
+
+  <div class="field distance" data-distance></div>
+
+  <div class="pair">
+    <fieldset class="seg">
+      <legend>Controls</legend>
+      <div>
+        <label><input type="radio" name="controls" value="swipe"><span class="key">Swipe</span></label>
+        <label><input type="radio" name="controls" value="tap"><span class="key">Tap</span></label>
+      </div>
+    </fieldset>
+    <fieldset class="seg">
+      <legend>Difficulty</legend>
+      <div>
+        <label><input type="radio" name="level" value="easy"><span class="key">Easy</span></label>
+        <label><input type="radio" name="level" value="medium"><span class="key">Medium</span></label>
+        <label><input type="radio" name="level" value="hard"><span class="key">Hard</span></label>
+      </div>
+    </fieldset>
+  </div>
+
+  <p id="how"></p>
+  </div>
+
+  <div class="go">
+    <button type="button" class="key main" id="carry-on" hidden>Carry on</button>
+    <button type="submit" class="key main" id="play">Play</button>
+  </div>
+</form>
+
+<div id="hud" hidden>
+  <div class="bar">
+    <button type="button" class="key icon" id="to-menu" aria-label="Pause and open the menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    <div class="score"><span id="score-label"></span><ol id="marks" aria-label="Shots"></ol></div>
+    <button type="button" class="key icon wide" id="to-distance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M3 7v10M21 7v10M9 9v3M15 9v3"/></svg><span id="distance-now"></span></button>
+    <button type="button" class="key icon" id="sound" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12"/><path class="off" d="M17 9.500l5 5M22 9.500l-5 5"/></svg></button>
+  </div>
+  <p id="speed" hidden></p>
+  <div id="say">
+  <div id="tip" hidden><svg id="hand" viewBox="0 0 64 64" aria-hidden="true"><path d="M26 34V12a5 5 0 0 1 10 0v17l2-.4c3-.6 5 .4 6 2.400 3-.8 6 .4 7 3.400l1 3c1 3 1 6 0 10l-2 7c-1 3.500-4 5.600-8 5.600H34c-3 0-6-1.500-8-4l-9.500-12c-2-2.500-1.700-5.500.5-7.200 2.200-1.700 5-1.300 7 .8z"/></svg><p></p></div>
+  <p id="note" role="status" aria-live="polite"></p>
+  </div>
+</div>
+
+<div id="sheet" class="panel" role="dialog" aria-label="Choose your distance" hidden>
+  <div class="field distance" data-distance></div>
+  <button type="button" class="key main" id="sheet-done">Play from here</button>
+</div>
+
+<div id="result" class="panel" role="dialog" aria-labelledby="result-title" hidden>
+  <p id="result-count"></p>
+  <h2 id="result-title"></h2>
+  <p id="result-best"></p>
+  <div class="go">
+    <button type="button" class="key main" id="again">Play again</button>
+    <button type="button" class="key" id="change">Change settings</button>
+  </div>
+</div>
+
+<noscript><p class="plain">This game needs JavaScript. Please switch it on and reload the page.</p></noscript>
+
+<script src="vendor/three.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/physics.js"></script>
+<script src="js/aim.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/letters.js"></script>
+<script src="js/body.js"></script>
+<script src="js/rig.js"></script>
+<script src="js/moves.js"></script>
+<script src="js/duel.js"></script>
+<script src="js/stadium.js"></script>
+<script src="js/goal.js"></script>
+<script src="js/ball.js"></script>
+<script src="js/words.js"></script>
+<script src="js/target.js"></script>
+<script src="js/world.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/input.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
