@@ -43,6 +43,12 @@ test('a faster swipe is a harder shot', () => {
   assert.ok(kmh(120) > kmh(300) + 15 && kmh(300) > kmh(700) + 10, [120, 300, 700].map(kmh).join()); assert.ok(kmh(120) < 125 && kmh(2000) > 55);
 });
 
+test('an ordinary flick goes where you aimed, only the very fastest are a little wild', () => {
+  const swipe = ms => { const p = A.readSwipe(finger(40, -240, ms), SIZE).power; return { power: p, off: A.kickSpread(p, 11) }; };
+  for (const ms of [170, 220, 300]) { const s = swipe(ms); assert.ok(s.power > 0.25 && s.power < 0.8 && s.off < 0.03, `${ms} ms: ${JSON.stringify(s)}`); }
+  assert.ok(swipe(80).power === 1 && swipe(80).off > 0.2);
+});
+
 test('holding still first does not make it a slow swipe', () => {
   const quick = finger(40, -260, 200), waited = [{ x: 0, y: 0, t: -900 }, ...quick.map(p => ({ ...p }))];
   assert.ok(Math.abs(A.readSwipe(quick, SIZE).power - A.readSwipe(waited, SIZE).power) < 0.12);

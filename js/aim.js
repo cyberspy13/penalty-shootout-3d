@@ -32,7 +32,7 @@
     return {
       dx, dy, chord, length, seconds, pace,
       share: chord / size,
-      power: clamp((pace - 0.65) / 2.75, 0, 1),
+      power: clamp((pace - 0.7) / 4.5, 0, 1),      // an ordinary flick is 50 to 90%; only a really fast one is flat out
       bend: Math.sign(bent) * clamp((Math.abs(bent) - 0.045) / 0.2, 0, 1)
     };
   }
@@ -71,7 +71,7 @@
   // Hitting it flat out costs accuracy. Returns the spread in metres.
   function kickSpread(power, distance) {
     const over = clamp((power - 0.72) / 0.28, 0, 1);
-    return over * over * 0.42 * Math.pow(distance / 11, 0.6);
+    return over * over * 0.32 * Math.pow(distance / 11, 0.6);
   }
 
   PS.aim = { DIVE, readSwipe, diveFromSwipe, diveTo, kickSpeed, kickSpin, kickSpread };
