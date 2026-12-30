@@ -11,6 +11,7 @@
       this.keeper = keeper; this.events = []; this.rnd = Math.random;
       this.was = new Float32Array(SOLID.length * 6); this.now = new Float32Array(SOLID.length * 6);
       this.at = { x: 0, y: 0, z: 0 };    // where to draw the ball
+      this.spot = { x: 0, z: STAND, sin: 0, cos: 1 };      // where the goalkeeper stands and which way they are turned
       this.place(PS.DISTANCE.start);
     }
 
@@ -78,12 +79,14 @@
 
     // Where the goalkeeper's arms, legs, head and body are.
     outline(out) {
-      const at = this.keeper.rig.at;
+      const at = this.keeper.rig.at, { x, z, sin, cos } = this.spot;
       for (let i = 0; i < SOLID.length; i++) {
         const a = at[SOLID[i][1]], b = at[SOLID[i][2]], o = i * 6;
-        out[o] = a.x; out[o + 1] = a.y; out[o + 2] = a.z + STAND; out[o + 3] = b.x; out[o + 4] = b.y; out[o + 5] = b.z + STAND;
+        out[o] = x + a.x * cos + a.z * sin; out[o + 1] = a.y; out[o + 2] = z + a.z * cos - a.x * sin; out[o + 3] = x + b.x * cos + b.z * sin; out[o + 4] = b.y; out[o + 5] = z + b.z * cos - b.x * sin;
       }
     }
+    // The middle of a glove, seen from the goal.
+    palm(which) { const p = this.keeper.rig.at[which], { x, z, sin, cos } = this.spot; return { x: x + p.x * cos + p.z * sin, y: p.y, z: z + p.z * cos - p.x * sin }; }
 
     touch(f, reach) {
       const b = this.ball, A = this.was, B = this.now; let deep = 0, part = -1, nx = 0, ny = 0, nz = 0;
@@ -116,9 +119,8 @@
 
     // A dive aimed close to the ball ends in a catch, a lucky or stretched one in a push.
     clean() {
-      const b = this.ball, l = this.keeper.rig.at.palmL, r = this.keeper.rig.at.palmR;
-      const near = p => Math.hypot(b.x - p.x, b.y - p.y, b.z - p.z - STAND) < 0.38;
-      return near(l) && near(r) && this.miss < 0.20 && Math.abs(b.x) < 2.7 && P.speedOf(b) < 29;
+      const b = this.ball, near = p => Math.hypot(b.x - p.x, b.y - p.y, b.z - p.z) < 0.38;
+      return near(this.palm('palmL')) && near(this.palm('palmR')) && this.miss < 0.20 && Math.abs(b.x) < 2.7 && P.speedOf(b) < 29;
     }
 
     // Once touched, the ball must not end up in the goal: round the post, over the bar or back out.
@@ -134,9 +136,9 @@
     }
 
     carry(dt) {
-      const l = this.keeper.rig.at.palmL, r = this.keeper.rig.at.palmR, b = this.ball;
+      const l = this.palm('palmL'), r = this.palm('palmR'), b = this.ball;
       this.grip = Math.min(1, this.grip + dt * 9); const k = this.grip;
-      b.x = lerp(b.x, (l.x + r.x) / 2, k); b.y = Math.max(R, lerp(b.y, (l.y + r.y) / 2, k)); b.z = lerp(b.z, (l.z + r.z) / 2 + STAND + 0.05, k);
+      b.x = lerp(b.x, (l.x + r.x) / 2, k); b.y = Math.max(R, lerp(b.y, (l.y + r.y) / 2, k)); b.z = lerp(b.z, (l.z + r.z) / 2 + 0.05, k);
     }
 
     // seen: events before this step.

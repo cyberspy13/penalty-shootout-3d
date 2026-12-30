@@ -244,10 +244,10 @@
   class Keeper {
     constructor(rig) {
       this.rig = rig; this.now = pose({}, SET); this.from = pose({}, SET); this.tmp = new Float32Array(SIZE); this.tmp2 = new Float32Array(SIZE);
-      this.target = V(); this.seed = 0; this.reset();
+      this.target = V(); this.seed = 0; this.rnd = Math.random; this.reset();
     }
     reset() {
-      this.state = 'ready'; this.t = 0; this.clock = Math.random() * 6; this.alert = 0; this.side = 0; this.holding = false; this.mood = '';
+      this.state = 'ready'; this.t = 0; this.clock = this.rnd() * 6; this.alert = 0; this.side = 0; this.holding = false; this.mood = '';
       this.x = 0; this.rest = 0; this.rig.extra.reach = 0; this.big = 0; this.goBig = false;
     }
     // Gloves to x (their left is +) and y, after "time" seconds. With "hold" they crouch and wait that much longer first.

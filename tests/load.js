@@ -3,7 +3,7 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const root = path.join(__dirname, '..');
 
 // These need a page to draw on; everything else can be tested here.
-const NEEDS_PAGE = /js\/(stadium|goal|ball|words|target|world|audio|input|ui|game)\.js$/;
+const NEEDS_PAGE = /js\/(badges|stadium|goal|ball|words|target|world|audio|input|pad|ui|matchday|game)\.js$/;
 
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const files = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).filter(f => !NEEDS_PAGE.test(f));

@@ -390,9 +390,9 @@
   const place = (x, y, z, rx, ry, rz, sx, sy, sz) => new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0)), new T.Vector3(sx === undefined ? 1 : sx, sy === undefined ? 1 : sy, sz === undefined ? 1 : sz));
 
   const made = {};
-  // coarse = 1 for full detail; bigger numbers use fewer triangles.
-  function geometry(keeper, coarse) {
-    const key = keeper + ':' + coarse;
+  // coarse = 1 for full detail; bigger numbers use fewer triangles. plain: without eyes and studs, for players far away.
+  function geometry(keeper, coarse, plain) {
+    const key = keeper + ':' + coarse + (plain ? 'p' : '');
     if (made[key]) return made[key];
     const c = coarse, B = Pieces();
     B.mesh(toMesh(shirt(keeper), keeper ? [-0.74, 0.84, -0.17, 0.74, 1.56, 0.17] : [-0.40, 0.84, -0.17, 0.40, 1.56, 0.17], 0.0145 * c), PART.shirt, W.trunk);
@@ -412,6 +412,7 @@
       B.mesh(toMesh(hand, [0.71, 1.42, -0.06, 0.94, 1.51, 0.085], 0.0062 * c), PART.skin, W.hand, true);
       B.mesh(toMesh(cuff(0.722, 0.0285), [0.70, 1.42, -0.06, 0.745, 1.51, 0.04], 0.0075 * c), PART.trim, W.hand, true);
     }
+    if (plain) return made[key] = B.build();
     const bead = new T.SphereGeometry(1, 14, 10), stud = new T.CylinderGeometry(0.0052, 0.0072, 0.013, 7);
     const lid = new T.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.5);
     B.add3(bead, place(0.0308, 1.7305, 0.0692, 0, 0, 0, 0.0142, 0.0135, 0.0138), PART.eye, 'head', true);
@@ -470,10 +471,24 @@
     attribute vec2 aInfo;
     varying float vPart; varying float vShade; varying vec3 vRest; varying vec3 vRestN;
   `;
+  // Club shirts: the whole front is a picture (see badges.js), the back has a number, and some have three stripes on the shoulders.
+  const CLUB = PS.PRINT, n = v => v.toFixed(4);
   const PAINT = `
     int part = int(vPart + 0.5);
     vec3 kit = uKit[part];
-    if (part == 2) {
+    vec3 picture = texture2D(uFront, vec2(vRest.x / ${n(CLUB.front.half * 2)} + 0.5, (vRest.y - ${n(CLUB.front.low)}) / ${n(CLUB.front.high - CLUB.front.low)})).rgb;
+    if (uClub > 0.5 && (part == 2 || part == 3)) {
+      float ax = abs(vRest.x);
+      if (vRestN.z > 0.0) { if (ax < ${n(CLUB.front.half - 0.001)} && (part == 2 ? vRest.y > 0.90 : vRest.y < 0.80)) kit = picture; }
+      else if (part == 2) {
+        float ink = texture2D(uPrint, vec2(0.5 - vRest.x / ${n(CLUB.back.half * 2)}, (vRest.y - ${n(CLUB.back.low)}) / ${n(CLUB.back.high - CLUB.back.low)})).r;
+        kit = mix(kit, uInk, smoothstep(0.35, 0.65, ink) * step(ax, ${n(CLUB.back.half - 0.002)}) * step(${n(CLUB.back.low + 0.002)}, vRest.y) * step(vRest.y, ${n(CLUB.back.high - 0.002)}));
+      }
+      if (part == 2) {
+        float across = abs(vRest.z + 0.010), bar = min(across, abs(across - 0.0235));
+        kit = mix(kit, uInk, uBars * smoothstep(0.0078, 0.0056, bar) * smoothstep(0.25, 0.45, vRestN.y) * smoothstep(0.100, 0.104, ax) * step(1.40, vRest.y));
+      }
+    } else if (part == 2) {
       bool front = vRestN.z > 0.0;
       float ax = abs(vRest.x);
       // Pinstripes on the body, plain shoulders.
@@ -494,10 +509,17 @@
     diffuseColor.rgb *= kit * mix(0.42, 1.0, vShade);
   `;
 
+  const BLANK = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); BLANK.needsUpdate = true;
+  const fronts = new Map();
+  function frontTexture(kit) {
+    const c = PS.badges.front(kit); if (fronts.has(c)) return fronts.get(c);
+    const t = new T.CanvasTexture(c); t.anisotropy = 8; t.colorSpace = T.SRGBColorSpace; fronts.set(c, t); return t;
+  }
+
   function kitMaterial(printing) {
     const u = {
       uKit: { value: Array.from({ length: 12 }, () => new T.Color()) }, uKit2: { value: new T.Color() }, uInk: { value: new T.Color() },
-      uPalm: { value: new T.Color() }, uStripes: { value: 1 }, uPrint: { value: printing.texture }, uRough: { value: ROUGH }
+      uPalm: { value: new T.Color() }, uStripes: { value: 1 }, uPrint: { value: printing.texture }, uFront: { value: BLANK }, uClub: { value: 0 }, uBars: { value: 0 }, uRough: { value: ROUGH }
     };
     const m = new T.MeshStandardMaterial({ roughness: 1, metalness: 0 });
     m.userData.u = u;
@@ -507,7 +529,7 @@
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n vPart = aInfo.x; vShade = aInfo.y; vRest = position; vRestN = normal;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         varying float vPart; varying float vShade; varying vec3 vRest; varying vec3 vRestN;
-        uniform vec3 uKit[12]; uniform vec3 uKit2; uniform vec3 uInk; uniform vec3 uPalm; uniform float uStripes; uniform float uRough[12]; uniform sampler2D uPrint;`)
+        uniform vec3 uKit[12]; uniform vec3 uKit2; uniform vec3 uInk; uniform vec3 uPalm; uniform float uStripes; uniform float uRough[12], uClub, uBars; uniform sampler2D uPrint, uFront;`)
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + PAINT)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = uRough[part];');
     };
@@ -516,7 +538,7 @@
 
   // ---- A player: mesh, bones and kit ----
   function createPlayer(options) {
-    const o = Object.assign({ keeper: false, coarse: 1 }, options);
+    const o = Object.assign({ keeper: false, coarse: 1, far: 0 }, options);     // far: how coarse the players in the distance are, 0 for always in full
     const bones = BONES.map(n => { const b = new T.Bone(); b.name = n; return b; });
     BONES.forEach((n, i) => {
       const p = PARENT[n], a = JOINTS[n], b = p ? JOINTS[p] : [0, 0, 0];
@@ -530,7 +552,7 @@
     mesh.bind(new T.Skeleton(bones));
     mesh.receiveShadow = true; mesh.frustumCulled = false;
     // A rougher copy on the same bones casts the shadow; nobody can tell and it is much cheaper.
-    const caster = new T.SkinnedMesh(geometry(o.keeper, 2.3), new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    const caster = new T.SkinnedMesh(geometry(o.keeper, o.far || 2.3, !!o.far), new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
     caster.bind(mesh.skeleton, mesh.bindMatrix); caster.castShadow = true; caster.frustumCulled = false; mesh.add(caster);
     const hairMaterial = new T.MeshStandardMaterial({ roughness: 0.72 });
     hairMaterial.onBeforeCompile = s => {
@@ -546,6 +568,9 @@
     const group = new T.Group(); group.add(mesh);
     bones[INDEX.head].scale.setScalar(1.07); bones[INDEX.head].position.y -= 0.016; bones[INDEX.neck].position.y -= 0.006;
 
+    let style = 'short', fine = true;
+    // Close by with all the detail, or simpler for the far side of the pitch.
+    function detail(near) { if (near === fine || !o.far) return; fine = near; mesh.geometry = geometry(o.keeper, near ? o.coarse : o.far, !near); hair.geometry = hairGeometry(style, near ? o.coarse : o.far); }
     function dress(kit, who) {
       const u = material.userData.u, k = u.uKit.value;
       const set = (part, hex) => k[PART[part]].set(hex);
@@ -554,12 +579,15 @@
       k[PART.lip].set(who.skin).multiplyScalar(0.42);
       u.uKit2.value.set(kit.shirt2); u.uInk.value.set(kit.print); u.uPalm.value.set(kit.palm); u.uStripes.value = kit.shirt === kit.shirt2 ? 0 : 1;
       hairMaterial.color.set(who.hair);
-      hair.geometry = hairGeometry(who.style, o.coarse);
-      print(printing, who.name || '', who.number === undefined ? '' : who.number);
+      style = who.style; hair.geometry = hairGeometry(style, fine ? o.coarse : o.far);
+      u.uClub.value = kit.club ? 1 : 0; u.uFront.value = kit.club ? frontTexture(kit) : BLANK; u.uBars.value = kit.club && PS.CLUBS[kit.club].maker === 'adidas' ? 1 : 0;
+      const name = who.name || '', number = who.number === undefined ? '' : who.number;
+      if (kit.club) { printing.texture.dispose(); PS.badges.back(printing.canvas, name, number); printing.texture.needsUpdate = true; return; }
+      print(printing, name, number);
       // The font may arrive a moment after the first drawing.
-      if (document.fonts && document.fonts.load) document.fonts.load('italic 800 80px "Barlow Condensed"').then(() => print(printing, who.name || '', who.number === undefined ? '' : who.number)).catch(() => {});
+      if (document.fonts && document.fonts.load) document.fonts.load('italic 800 80px "Barlow Condensed"').then(() => print(printing, name, number)).catch(() => {});
     }
-    return { group, mesh, bones, hair, dress, keeper: o.keeper };
+    return { group, mesh, bones, hair, caster, dress, detail, keeper: o.keeper };
   }
 
   PS.body = { JOINTS, PARENT, BONES, INDEX, PART, createPlayer, geometry, hairGeometry };

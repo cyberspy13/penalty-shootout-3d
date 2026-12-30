@@ -66,6 +66,9 @@
     post(p) { if (!ready()) return; const t = ctx.currentTime, v = 0.16 + p * 0.16; for (const [f, s, g] of [[415, 0.9, 1], [1080, 0.75, 0.8], [2015, 0.5, 0.45], [3190, 0.32, 0.25]]) tone(t, f, f * 0.995, s, v * g); hiss(t, 0.03, [filter('highpass', 1800)], 0.4); },
     net(p) { if (!ready()) return; const t = ctx.currentTime; hiss(t, 0.34, [filter('bandpass', 3300, 0.7)], 0.24 + p * 0.22, 0.02); hiss(t + 0.03, 0.22, [filter('highpass', 5200)], 0.12, 0.03); },
     bounce(p) { if (!ready()) return; tone(ctx.currentTime, 145, 62, 0.07, Math.min(0.4, 0.08 + p * 0.05)); },
+    // A light tap of the foot, and a slide over the grass.
+    touch(v) { if (!ready()) return; const t = ctx.currentTime; tone(t, 150, 70, 0.06, 0.16 * v); hiss(t, 0.03, [filter('bandpass', 1300, 0.8)], 0.10 * v); },
+    slide(v) { if (!ready()) return; hiss(ctx.currentTime, 0.42, [filter('bandpass', 950, 0.6)], 0.30 * v, 0.05); },
     whistle(long) {
       if (!ready()) return; const t = ctx.currentTime, len = long ? 0.62 : 0.30, g = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.13, t + 0.02); g.gain.setValueAtTime(0.13, t + len - 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + len);

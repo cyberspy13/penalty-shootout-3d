@@ -18,8 +18,8 @@
     let fade = 0, gone = 0, t = 0, path = null;
     return {
       group,
-      // Show the ring at x, y on the goal.
-      at(x, y, hex) { group.visible = true; spot.position.set(x, y, 0.08); ring.material.color.set(hex); dots.material.color.set(hex); gone = 0; fade = 1; },
+      // Show the ring at x, y on the goal. z: somewhere else than on the goal line.
+      at(x, y, hex, z) { group.visible = true; spot.position.set(x, y, z === undefined ? 0.08 : z); ring.material.color.set(hex); dots.material.color.set(hex); gone = 0; fade = 1; },
       // k: 1 far out, 0 closed on the ring; the moment it closes, the ball arrives. Negative: none.
       close(k, hex) { closing.visible = k >= 0; if (k >= 0) { closing.scale.setScalar(1 + clamp(k, 0, 1) * 3.2); closing.material.color.set(hex); } },
       // 0 to 1, past "wild" it gets harder to keep the ball down. Negative: none.

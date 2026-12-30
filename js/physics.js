@@ -15,6 +15,7 @@
     return {
       x, y, z, vx: 0, vy: 0, vz: 0,
       sx: 0, sy: 0, sz: 0,        // spin, radians per second
+      grass: 1,                   // how much the grass slows it down
       inside: false,              // between the posts and past the line
       goal: false,
       asleep: true
@@ -95,7 +96,7 @@
     if (b.y > R + 0.004 || Math.abs(b.vy) > 0.05) return;
     const v = Math.hypot(b.vx, b.vz);
     if (v < 1e-4) return;
-    const slower = Math.max(0, v - 2.1 * h - v * 0.32 * h) / v;
+    const slower = Math.max(0, v - (2.1 + v * 0.32) * b.grass * h) / v;
     b.vx *= slower; b.vz *= slower;
   }
 

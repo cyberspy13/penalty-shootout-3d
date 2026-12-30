@@ -1,7 +1,7 @@
 {
   "name": "Penalty Shoot-out 3D",
   "short_name": "Penalty 3D",
-  "description": "A 3D football game. Swipe to dive, or take the penalties yourself.",
+  "description": "A 3D football game. Swipe to dive, take the penalties, or play a whole match.",
   "lang": "en-GB",
   "start_url": "./",
   "scope": "./",

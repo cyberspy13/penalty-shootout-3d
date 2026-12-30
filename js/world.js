@@ -65,6 +65,7 @@
       if (shadow) { l.castShadow = true; l.shadow.mapSize.setScalar(lamps.length ? Q.shadow / 2 : Q.shadow); l.shadow.normalBias = 0.018; l.shadow.bias = -0.0004; l.shadow.radius = 2.2; }
       lamps.push(l); return l;
     };
+    const away = V(), sideways = V(), upwards = V();
     lamp(-24, 36, 20, 2.5, '#f3f6ff', true);
     lamp(27, 34, -12, 1.35, '#e6efff', Q.lights > 1);
     lamp(-22, 14, 90, 1.05, '#ff9a55', false);
@@ -94,20 +95,29 @@
     const size = { w: 1, h: 1, ratio: 1 };
 
     const world = {
-      renderer, scene, camera, stadium, goal, ball, banner, title, confetti, target, keeper, taker, keeperBody, takerBody, refBody, level, Q, view, want, size, steps,
+      renderer, scene, camera, stadium, goal, ball, banner, title, confetti, target, keeper, taker, keeperBody, takerBody, refBody, refRig, level, Q, view, want, size, steps,
       keeperView, takerView, distance: PS.DISTANCE.start,
+
+      // Shadows are only worked out around x, z; reach: how far to each side.
+      light(x, z, reach) {
+        for (const l of lamps) {
+          l.target.position.set(x, 0, z);
+          // When it follows a match it moves by whole shadow pixels, so that the edges of the shadows stay still.
+          if (l.castShadow && !world.penalties) { const p = 2 * reach / l.shadow.mapSize.x, d = away.copy(l.userData.from).normalize(), u = sideways.set(d.z, 0, -d.x).normalize(), w = upwards.crossVectors(d, u), a = l.target.position.dot(u), b = l.target.position.dot(w); l.target.position.addScaledVector(u, Math.round(a / p) * p - a).addScaledVector(w, Math.round(b / p) * p - b); }
+          l.position.copy(l.userData.from).add(l.target.position); l.target.updateMatrixWorld();
+          if (l.castShadow && l.userData.reach !== reach) { l.userData.reach = reach; const c = l.shadow.camera; c.left = -reach; c.right = reach; c.top = reach; c.bottom = -reach; c.near = 5; c.far = 90; c.updateProjectionMatrix(); }
+        }
+      },
+      // The penalty players step aside while a match is on.
+      penalties: true,
+      setPenalties(on) { world.penalties = on; for (const o of [keeperBody.group, takerBody.group, goal.far, ...steps]) o.visible = on; },
 
       setDistance(d) {
         world.distance = d;
         takerBody.group.position.set(0, 0, d);
         const u = stadium.pitch.userData.u; u.uSpot.value.set(0, d); u.uSpotOn.value = Math.abs(d - 11) < 0.05 ? 0 : 1;
         refBody.group.position.set(8.6, 0, Math.max(9, d * 0.78)); refBody.group.rotation.y = Math.atan2(-8.6, d * 0.35 - Math.max(9, d * 0.78));
-        // Shadows are only worked out around the goal and the ball.
-        const mid = (d + 1) / 2, reach = Math.hypot(8.2, (d + 9) / 2);
-        for (const l of lamps) {
-          l.target.position.set(0, 0, mid); l.position.copy(l.userData.from).add(l.target.position); l.target.updateMatrixWorld();
-          if (l.castShadow) { const c = l.shadow.camera; c.left = -reach; c.right = reach; c.top = reach; c.bottom = -reach; c.near = 5; c.far = 90; c.updateProjectionMatrix(); }
-        }
+        world.light(0, (d + 1) / 2, Math.hypot(8.2, (d + 9) / 2));                  // around the goal and the ball
       },
 
       // Move the camera smoothly to a view, or cut straight to it.
@@ -127,12 +137,12 @@
         world.sx += (shiftX - world.sx) * k; world.sy += (shiftY - world.sy) * k;
         if (Math.abs(world.sx) + Math.abs(world.sy) > 0.001) camera.setViewOffset(size.w, size.h, -world.sx * size.w, -world.sy * size.h, size.w, size.h); else if (camera.view) camera.clearViewOffset();
         camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-        stadium.showNear(camera.position.z > -PS.PITCH.boards + 1.6);
+        stadium.showNear(camera.position.z > -PS.PITCH.boards + 1.6); stadium.showFar(camera.position.z < PS.PITCH.length + PS.PITCH.boards - 1.6);
         goal.net.uniforms.uNear.value = clamp(-camera.position.z / 2.5, 0, 1);
+        stadium.update(dt); confetti.update(dt); banner.update(dt, camera); target.update(dt, camera, size.h); if (!world.penalties) return;
         refClock += dt;
         const A = PS.rig.AT; refPose.set(PS.moves.poses.STAND); refPose[A.chest] += Math.sin(refClock * 1.8) * 0.02; refPose[A.hip] += Math.sin(refClock * 0.7) * 0.012;
         refRig.extra.look.copy(ball.mesh.position).applyMatrix4(m4.copy(refBody.group.matrixWorld).invert()); refRig.extra.lookAmount = 0.8; refRig.apply(refPose);
-        stadium.update(dt); confetti.update(dt); banner.update(dt, camera); target.update(dt, camera, size.h);
         // Contact shadows under the feet.
         [[keeper, 'ankleL', keeperBody], [keeper, 'ankleR', keeperBody], [taker, 'ankleL', takerBody], [taker, 'ankleR', takerBody]].forEach(([p, j, b], i) => {
           v3.copy(p.rig.at[j]); b.mesh.updateWorldMatrix(true, false); v3.applyMatrix4(b.mesh.matrixWorld);

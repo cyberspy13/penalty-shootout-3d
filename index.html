@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <title>Penalty Shoot-out 3D</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="description" content="A 3D football game for phone, tablet and computer. Be the goalkeeper and swipe to dive, or take the penalties yourself from any distance.">
+<meta name="description" content="A 3D football game for phone, tablet and computer. Be the goalkeeper and swipe to dive, take the penalties yourself, or play a whole match in the position you pick.">
 <meta name="theme-color" content="#0c1a14">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Penalty 3D">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta property="og:title" content="Penalty Shoot-out 3D">
-<meta property="og:description" content="Swipe to dive, or take the penalties yourself. A 3D football game for phone, tablet and computer.">
+<meta property="og:description" content="Swipe to dive, take the penalties, or play a whole match in your position. A 3D football game for phone, tablet and computer.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://cyberspy13.github.io/penalty-shootout-3d/">
 <meta property="og:image" content="https://cyberspy13.github.io/penalty-shootout-3d/icons/preview.jpg">
@@ -30,17 +30,34 @@
 <form id="menu" class="panel" autocomplete="off" hidden>
   <h1>Penalty Shoot-out 3D</h1>
 
+  <fieldset class="modes">
+    <legend>Game</legend>
+    <label><input type="radio" name="mode" value="penalties"><span class="key">Penalties</span></label>
+    <label><input type="radio" name="mode" value="match"><span class="key">Match</span></label>
+  </fieldset>
+
   <div class="options">
-  <fieldset class="roles">
+  <fieldset class="roles" data-mode="penalties">
     <legend>Play as</legend>
     <label><input type="radio" name="role" value="keeper"><span class="key"><b>Goalkeeper</b><small>The AI shoots, you save</small></span></label>
     <label><input type="radio" name="role" value="taker"><span class="key"><b>Penalty taker</b><small>You shoot, the AI saves</small></span></label>
   </fieldset>
 
-  <div class="field distance" data-distance></div>
+  <div class="field distance" data-distance data-mode="penalties"></div>
+
+  <fieldset class="roles clubs" data-mode="match" hidden>
+    <legend>Your team</legend>
+    <label><input type="radio" name="club" value="city"><span class="key"><img alt="" width="44" height="44"><b>Man City</b></span></label>
+    <label><input type="radio" name="club" value="united"><span class="key"><img alt="" width="44" height="44"><b>Man United</b></span></label>
+  </fieldset>
+
+  <fieldset id="places" data-mode="match" hidden>
+    <legend>Your position <output id="place-name"></output></legend>
+    <div id="place-map"></div>
+  </fieldset>
 
   <div class="pair">
-    <fieldset class="seg">
+    <fieldset class="seg" data-mode="penalties">
       <legend>Controls</legend>
       <div>
         <label><input type="radio" name="controls" value="swipe"><span class="key">Swipe</span></label>
@@ -69,11 +86,18 @@
 <div id="hud" hidden>
   <div class="bar">
     <button type="button" class="key icon" id="to-menu" aria-label="Pause and open the menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-    <div class="score"><span id="score-label"></span><ol id="marks" aria-label="Shots"></ol></div>
+    <div class="score" id="round-score"><span id="score-label"></span><ol id="marks" aria-label="Shots"></ol></div>
+    <div class="score" hidden><p id="versus"><img alt="" width="34" height="34"><span class="name"></span><b></b><time></time><b></b><span class="name"></span><img alt="" width="34" height="34"></p></div>
     <button type="button" class="key icon wide" id="to-distance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M3 7v10M21 7v10M9 9v3M15 9v3"/></svg><span id="distance-now"></span></button>
     <button type="button" class="key icon" id="sound" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12"/><path class="off" d="M17 9.500l5 5M22 9.500l-5 5"/></svg></button>
   </div>
   <p id="speed" hidden></p>
+  <div id="match-pad" hidden>
+    <canvas id="radar" width="222" height="342" aria-label="Where everyone is on the pitch"></canvas>
+    <div id="stick" hidden><i></i></div>
+    <svg id="ball-way" viewBox="0 0 40 40" aria-hidden="true" hidden><path d="M20 4L34 32L20 25L6 32Z"/></svg>
+    <div id="pads"><button type="button" class="key round" id="pad-pass" tabindex="-1"><span></span><kbd>X</kbd></button><button type="button" class="key round main" id="pad-shoot" tabindex="-1"><i></i><span></span><kbd>Space</kbd></button></div>
+  </div>
   <div id="say">
   <div id="tip" hidden><svg id="hand" viewBox="0 0 64 64" aria-hidden="true"><path d="M26 34V12a5 5 0 0 1 10 0v17l2-.4c3-.6 5 .4 6 2.400 3-.8 6 .4 7 3.400l1 3c1 3 1 6 0 10l-2 7c-1 3.500-4 5.600-8 5.600H34c-3 0-6-1.500-8-4l-9.500-12c-2-2.500-1.700-5.500.5-7.200 2.200-1.700 5-1.300 7 .8z"/></svg><p></p></div>
   <p id="note" role="status" aria-live="polite"></p>
@@ -85,10 +109,13 @@
   <button type="button" class="key main" id="sheet-done">Play from here</button>
 </div>
 
+<div id="wipe" aria-hidden="true" hidden><img alt=""></div>
+
 <div id="result" class="panel" role="dialog" aria-labelledby="result-title" hidden>
   <p id="result-count"></p>
   <h2 id="result-title"></h2>
   <p id="result-best"></p>
+  <table id="result-table" hidden></table>
   <div class="go">
     <button type="button" class="key main" id="again">Play again</button>
     <button type="button" class="key" id="change">Change settings</button>
@@ -103,10 +130,14 @@
 <script src="js/aim.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/letters.js"></script>
+<script src="js/badges.js"></script>
 <script src="js/body.js"></script>
 <script src="js/rig.js"></script>
 <script src="js/moves.js"></script>
 <script src="js/duel.js"></script>
+<script src="js/runner.js"></script>
+<script src="js/match.js"></script>
+<script src="js/tactics.js"></script>
 <script src="js/stadium.js"></script>
 <script src="js/goal.js"></script>
 <script src="js/ball.js"></script>
@@ -115,7 +146,9 @@
 <script src="js/world.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/input.js"></script>
+<script src="js/pad.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/matchday.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

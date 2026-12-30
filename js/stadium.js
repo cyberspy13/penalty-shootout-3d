@@ -241,19 +241,22 @@
     });
     // In no particular order, so that leaving some out thins the crowd evenly.
     for (let i = list.length - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0; [list[i], list[j]] = [list[j], list[i]]; }
-    const mesh = new T.InstancedMesh(geo, mat, list.length), fan = new Float32Array(list.length * 4), m = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), c = new T.Color(), sc = new T.Vector3(), po = new T.Vector3();
+    const mesh = new T.InstancedMesh(geo, mat, list.length), fan = new Float32Array(list.length * 4), shades = new Float32Array(list.length), m = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), c = new T.Color(), sc = new T.Vector3(), po = new T.Vector3();
     list.forEach(([s, r], i) => {
       const p = around(s), d = r.d + 0.40, size = 0.96 + rnd() * 0.16;
       po.set(p.x + p.nx * d, r.y, p.z + p.nz * d); q.setFromAxisAngle(up, Math.atan2(-p.nx, -p.nz) + (rnd() - 0.5) * 0.4);
       m.compose(po, q, sc.set(size, size, size)); mesh.setMatrixAt(i, m);
       // One half of the ground is yours, the other half is theirs.
       const mine = po.x < 0, loyal = rnd() < 0.72;
-      c.set(loyal ? (mine ? PS.KITS.you.shirt : PS.KITS.ai.shirt) : PLAIN[(rnd() * PLAIN.length) | 0]).multiplyScalar(0.62 + rnd() * 0.38);
+      const plain = loyal ? '' : PLAIN[(rnd() * PLAIN.length) | 0]; shades[i] = 0.62 + rnd() * 0.38;
+      c.set(loyal ? (mine ? PS.KITS.you.shirt : PS.KITS.ai.shirt) : plain).multiplyScalar(shades[i]);
       mesh.setColorAt(i, c);
       fan[i * 4] = rnd(); fan[i * 4 + 1] = rnd(); fan[i * 4 + 2] = ((s % AROUND) + AROUND) % AROUND; fan[i * 4 + 3] = loyal ? (mine ? 0 : 1) : 0.5;
     });
     mesh.geometry = geo.clone(); mesh.geometry.setAttribute('aFan', new T.InstancedBufferAttribute(fan, 4));
     mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere();
+    // Other shirts for the fans of both teams.
+    mesh.userData.dress = (you, ai) => { for (let i = 0; i < list.length; i++) { const w = fan[i * 4 + 3]; if (w !== 0.5) mesh.setColorAt(i, c.set(w ? ai : you).multiplyScalar(shades[i])); } mesh.instanceColor.needsUpdate = true; };
     return mesh;
   }
 
@@ -268,12 +271,13 @@
           transformed.z += w; transformed.y += sin(uTime * 2.2 + aFan.x * 20.0) * position.x * 0.22;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWave;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.82 + 0.22 * vWave;');
     };
-    const mesh = new T.InstancedMesh(g, mat, n), fan = new Float32Array(n * 4), m = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), c = new T.Color(), one = new T.Vector3(1, 1, 1);
+    const mesh = new T.InstancedMesh(g, mat, n), fan = new Float32Array(n * 4), m = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), c = new T.Color(), one = new T.Vector3(1, 1, 1), whose = [];
     for (let i = 0; i < n; i++) {
       const s = lerp(from, to, (i + 0.2 + rnd() * 0.6) / n), r = ROWS[(3 + rnd() * (ROWS.length - 5)) | 0], p = around(s);
       m.compose(new T.Vector3(p.x + p.nx * r.d, r.y + 2.1, p.z + p.nz * r.d), q.setFromAxisAngle(up, Math.atan2(-p.nx, -p.nz) + (rnd() - 0.5) * 0.8), one); mesh.setMatrixAt(i, m);
-      mesh.setColorAt(i, c.set(p.x < 0 ? (rnd() < 0.7 ? PS.KITS.you.shirt : '#ffffff') : (rnd() < 0.7 ? PS.KITS.ai.shirt : '#ffffff'))); fan[i * 4] = rnd();
+      const loyal = rnd() < 0.7; whose.push(loyal ? (p.x < 0 ? 0 : 1) : 2); mesh.setColorAt(i, c.set(['you', 'ai'].map(k => PS.KITS[k].shirt).concat('#ffffff')[whose[i]])); fan[i * 4] = rnd();
     }
+    mesh.userData.dress = (you, ai) => { whose.forEach((w, i) => mesh.setColorAt(i, c.set([you, ai, '#ffffff'][w]))); mesh.instanceColor.needsUpdate = true; };
     g.setAttribute('aFan', new T.InstancedBufferAttribute(fan, 4)); mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 3;
     return mesh;
   }
@@ -283,17 +287,19 @@
   function makeBoards() {
     const c = document.createElement('canvas'); c.width = 4096; c.height = 96;
     const tex = new T.CanvasTexture(c); tex.wrapS = T.RepeatWrapping; tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
+    // words: texts, or { back, ink, text } or { back, ink, draw(g, x, y, wide) } for a board in its own colours.
     function write(words, back, ink) {
       const g = c.getContext('2d'); g.fillStyle = back; g.fillRect(0, 0, 4096, 96); g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = 'italic 800 74px ' + face;
       const w = 4096 / words.length;
       words.forEach((t, i) => {
-        g.fillStyle = i % 2 ? ink : back; g.fillRect(i * w, 0, w, 96); g.fillStyle = i % 2 ? back : ink;
+        const own = typeof t === 'object' ? t : null; g.fillStyle = own ? own.back : i % 2 ? ink : back; g.fillRect(i * w, 0, w, 96); g.fillStyle = own ? own.ink : i % 2 ? back : ink;
+        if (own && own.draw) { own.draw(g, i * w + w / 2, 48, w); g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = 'italic 800 74px ' + face; return; } if (own) t = own.text;
         g.save(); g.translate(i * w + w / 2, 51); const s = Math.min(1, (w - 60) / g.measureText(t).width); g.scale(s, s); g.fillText(t, 0, 0); g.restore();
       });
       tex.needsUpdate = true;
     }
     const mat = new T.MeshBasicMaterial({ map: tex, toneMapped: true, color: '#cfd6dd' }), back = new T.MeshLambertMaterial({ color: '#232a35' });
-    const near = new T.Group(), rest = new T.Group(), ribbon = new T.MeshBasicMaterial({ map: tex, color: '#aeb6bf', side: T.DoubleSide });
+    const near = new T.Group(), far = new T.Group(), rest = new T.Group(), ribbon = new T.MeshBasicMaterial({ map: tex, color: '#aeb6bf', side: T.DoubleSide });
     const strip = (x0, z0, x1, z1, group) => {
       const l = Math.hypot(x1 - x0, z1 - z0), g = new T.BoxGeometry(l, PITCH.boardHeight, 0.14), uv = g.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * l / 40);
@@ -301,8 +307,8 @@
       m.position.set((x0 + x1) / 2, PITCH.boardHeight / 2, (z0 + z1) / 2); m.rotation.y = -Math.atan2(z1 - z0, x1 - x0); group.add(m);
     };
     const b = PITCH.boards, sx = HALF + 5;
-    strip(-sx + 2, -b, sx - 2, -b, near); strip(sx, -b + 2, sx, LEN + b - 2, rest); strip(-sx, LEN + b - 2, -sx, -b + 2, rest); strip(sx - 2, LEN + b, -sx + 2, LEN + b, rest);
-    return { near, rest, tex, write, ribbon };
+    strip(-sx + 2, -b, sx - 2, -b, near); strip(sx, -b + 2, sx, LEN + b - 2, rest); strip(-sx, LEN + b - 2, -sx, -b + 2, rest); strip(sx - 2, LEN + b, -sx + 2, LEN + b, far);
+    return { near, far, rest, tex, write, ribbon };
   }
 
   // The lit ribbon between the two tiers.
@@ -332,7 +338,7 @@
         while (g.measureText(s.big).width > 700 && z > 60) { z -= 8; g.font = `italic 800 ${z}px ` + face; }
         g.fillText(s.big, 384, 200);
       } else {
-        g.fillStyle = '#d4f01e'; g.fillRect(24, 40, 14, 220); g.fillStyle = '#e8274b'; g.fillRect(730, 40, 14, 220);
+        const [l, r] = s.colours || ['#d4f01e', '#e8274b']; g.fillStyle = l; g.fillRect(24, 40, 14, 220); g.fillStyle = r; g.fillRect(730, 40, 14, 220);
         g.fillStyle = '#ffffff'; g.font = 'italic 800 74px ' + face; g.fillText(s.left, 200, 82); g.fillText(s.right, 568, 82);
         g.font = 'italic 800 190px ' + face; g.fillText(String(s.a), 200, 200); g.fillText(String(s.b), 568, 200); g.fillStyle = '#6f8093'; g.fillText('-', 384, 190);
         g.fillStyle = '#9fb0c2'; g.font = 'italic 800 52px ' + face; g.fillText(s.foot || '', 384, 336);
@@ -410,14 +416,14 @@
       const p = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 1.5, 8), pole); p.position.set(x, 0.75, z); g.add(p);
       const f = new T.Mesh(new T.PlaneGeometry(0.44, 0.32), cloth); f.position.set(x + 0.22, 1.32, z); g.add(f);
     }
-    return g;
+    g.userData.cloth = cloth; return g;
   }
 
   // ---------------------------------------------------------------- Put it together
   function create(renderer, quality) {
     const group = new T.Group(), pieces = {};
     const pitch = makePitch(); group.add(pitch);
-    group.add(makeSky(), makeCornerFlags());
+    const corners = makeCornerFlags(); group.add(makeSky(), corners);
     const standMat = new T.MeshLambertMaterial({ vertexColors: true }), roofMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
     const fanGeo = fanGeometry(false), fanFar = fanGeometry(true), fanMat = fanMaterial(), glow = glowTexture(), outline = standOutline();
     const share = { near: 0.40, far: 0.22, left: 0.19, right: 0.19 };
@@ -428,7 +434,7 @@
       pieces[name] = g; group.add(g);
     }
     const screens = makeScreens();
-    pieces.near.add(boards.near, screens.near); pieces.far.add(screens.far); group.add(boards.rest);
+    pieces.near.add(boards.near, screens.near); pieces.far.add(boards.far, screens.far); group.add(boards.rest);
 
     const state = { you: 0, ai: 0, wave: -100 };
     const HOME = ['PENALTY SHOOT-OUT 3D', 'DIVE WHERE YOU SWIPE', 'KEEP YOUR EYE ON THE BALL', 'PICK YOUR SPOT', 'BEND IT', 'FROM ANY DISTANCE'];
@@ -437,6 +443,9 @@
       group, pitch, pieces, screens, reflections: makeReflections(renderer),
       // The end behind the camera is hidden when the camera stands inside it.
       showNear(on) { pieces.near.visible = on; },
+      showFar(on) { pieces.far.visible = on; },
+      // The colours of both sets of fans; without them it is you against the AI again.
+      dress(you, ai) { you = you || PS.KITS.you.shirt; ai = ai || PS.KITS.ai.shirt; group.traverse(o => { if (o.userData.dress) o.userData.dress(you, ai); }); corners.userData.cloth.color.set(you); },
       boards(words, back, ink) { boards.write(words || HOME, back || '#0d1826', ink || '#d4f01e'); },
       cheer(who, amount) { state[who] = Math.max(state[who], amount); },
       wave() { state.wave = -20; },

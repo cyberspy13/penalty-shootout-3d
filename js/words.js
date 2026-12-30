@@ -65,18 +65,25 @@
 
   // The name of the game, in the part of the screen the menu leaves free.
   function createTitle() {
-    const holder = new T.Group(), lines = new T.Group(), a = word('PENALTY', ...paint('#d4f01e', '#5f7400')), b = word('SHOOT-OUT 3D', ...paint('#f7faf2', '#6d7f75'));
-    const k = a.userData.width / b.userData.width, wide = a.userData.width; b.scale.setScalar(k); b.position.y = 0.5 * k; a.position.y = 0.7 * k + 0.80; lines.add(a, b); holder.visible = false;
-    const box = new T.Box3().setFromObject(lines), tall = box.max.y - box.min.y; holder.add(lines);
-    let t = 0;
+    const holder = new T.Group(), lines = new T.Group(), box = new T.Box3(); holder.visible = false; holder.add(lines);
+    let t = 0, a, b, wide, tall, low = false, now = '';
+    // Two lines, each [words, colour, colour of the sides]; the lower one gets as wide as the upper one, or the other way round.
+    // front: across the bottom of the picture, in front of whoever stands there.
+    function set(top, under, front) {
+      const id = top + '|' + under; low = !!front; if (id === now) return; now = id; lines.clear(); lines.scale.setScalar(1); lines.position.set(0, 0, 0); lines.rotation.set(0, 0, 0);
+      a = word(top[0], ...paint(top[1], top[2])); b = word(under[0], ...paint(under[1], under[2]));
+      const k = Math.min(1, a.userData.width / b.userData.width); wide = Math.max(a.userData.width, b.userData.width * k); b.scale.setScalar(k); b.position.y = 0.5 * k; a.position.y = 0.7 * k + 0.80; lines.add(a, b);
+      const off = holder.parent; if (off) off.remove(holder); holder.position.set(0, 0, 0); holder.quaternion.identity(); holder.updateMatrixWorld(true); box.setFromObject(lines); tall = box.max.y - box.min.y; if (off) off.add(holder);
+    }
+    set(['PENALTY', '#d4f01e', '#5f7400'], ['SHOOT-OUT 3D', '#f7faf2', '#6d7f75']);
     return {
-      holder,
+      holder, set,
       // free: width and height of the empty part, as a share of the screen.
       update(dt, camera, free) {
         if (!holder.visible) return;
-        t += dt; const far = 5, H = 2 * far * Math.tan(camera.fov * Math.PI / 360), h = H * free.h, w = H * camera.aspect * free.w;
-        const size = Math.min(w * 0.76 / wide, h * 0.27 / tall);
-        lines.scale.setScalar(size); lines.position.set(0, h * 0.44 - box.max.y * size, -far); lines.rotation.set(-0.05, Math.sin(t * 0.8) * 0.17, 0);
+        t += dt; const far = low ? 1.7 : 5, H = 2 * far * Math.tan(camera.fov * Math.PI / 360), h = H * free.h, w = H * camera.aspect * free.w;
+        const size = Math.min(w * (low ? 0.66 : 0.76) / wide, h * 0.27 / tall);
+        lines.scale.setScalar(size); lines.position.set(0, low ? -h * 0.45 - box.min.y * size : h * 0.44 - box.max.y * size, -far); lines.rotation.set(-0.05, Math.sin(t * 0.8) * 0.17, 0);
         holder.position.copy(camera.position); holder.quaternion.copy(camera.quaternion);
         for (const l of [a, b]) l.userData.letters.forEach((m, i) => { m.position.y = Math.sin(t * 2 - i * 0.45) * 0.018; });
       }

@@ -7,7 +7,7 @@
 
   // ---- Settings, remembered on this device ----
   const KEY = 'penalty-shootout-3d';
-  const settings = { role: 'keeper', controls: 'swipe', level: 'medium', distance: PS.DISTANCE.start, sound: true, best: {}, learned: {} };
+  const settings = { role: 'keeper', controls: 'swipe', level: 'medium', distance: PS.DISTANCE.start, sound: true, best: {}, learned: {}, mode: 'penalties', club: 'city', position: 'ST', record: { won: 0, drawn: 0, lost: 0 } };
   function recall() {
     let s; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* private browsing */ }
     if (!s || typeof s !== 'object') return;
@@ -17,7 +17,10 @@
     if (Object.keys(PS.LEVELS).includes(s.level)) settings.level = s.level;
     if (s.distance >= D.min && s.distance <= D.max) settings.distance = Math.round(s.distance / D.step) * D.step;
     if (typeof s.sound === 'boolean') settings.sound = s.sound;
-    for (const n of ['best', 'learned']) if (s[n] && typeof s[n] === 'object') for (const k of Object.keys(s[n])) if (Number.isFinite(s[n][k])) settings[n][k] = s[n][k];
+    if (s.mode === 'penalties' || s.mode === 'match') settings.mode = s.mode;
+    if (Object.keys(PS.CLUBS).includes(s.club)) settings.club = s.club;
+    if (PS.FORMATION.some(f => f.id === s.position)) settings.position = s.position;
+    for (const n of ['best', 'learned', 'record']) if (s[n] && typeof s[n] === 'object') for (const k of Object.keys(s[n])) if (Number.isFinite(s[n][k])) settings[n][k] = s[n][k];
   }
   function remember() { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) { /* private browsing */ } }
 
@@ -30,7 +33,7 @@
     recall();
     const canvas = document.getElementById('pitch');
     // The boards and shirts are painted with this font, so wait for it (but not for ever).
-    try { await Promise.race([document.fonts.load('italic 800 80px "Barlow Condensed"'), new Promise(ok => setTimeout(ok, 2500))]); } catch (e) { /* the fallback font will do */ }
+    try { await Promise.race([Promise.all(['italic 800', '600'].map(w => document.fonts.load(w + ' 80px "Barlow Condensed"'))), new Promise(ok => setTimeout(ok, 2500))]); } catch (e) { /* the fallback font will do */ }
     let world;
     try { world = PS.world.create(canvas); } catch (e) { console.error(e); problem('This device could not start the 3D view. Try another browser, or update this one.'); return; }
     await run(canvas, world);
@@ -41,10 +44,10 @@
     const A = PS.audio, duel = new PS.duel.Duel(keeper);
     const touch = matchMedia('(pointer: coarse)').matches;
 
-    // menu, distance (choosing it), ready, run (the run-up), flight, after, result
+    // menu, distance (choosing it), ready, run (the run-up), flight, after, result; or match and over (its result)
     let state = 'menu', clock = 0, rate = 1, marks = [], sides = [], round = null, wish = '';
     let plan = null, kick = null, early = 0, seen = null, cutAt = 0, endAt = 0, cutDone = false, camSpeed = 3;
-    const level = () => PS.LEVELS[round ? round.level : settings.level], keeping = () => settings.role === 'keeper';
+    const level = () => PS.LEVELS[round ? round.level : settings.level], matching = () => settings.mode === 'match', keeping = () => matching() ? settings.position === 'GK' : settings.role === 'keeper';
     const size = () => Math.min(innerWidth, innerHeight), playing = () => ['ready', 'run', 'flight', 'after'].includes(state);
 
     // ---------------------------------------------------------------- Cameras
@@ -55,7 +58,7 @@
       const aspect = innerWidth * free.w / (innerHeight * free.h), v = make(aspect);
       v.fov = Math.atan(Math.tan(v.fov * Math.PI / 360) / free.h) * 360 / Math.PI; return v;
     }
-    const home = () => fit(a => (keeping() ? PS.world.keeperView : PS.world.takerView)(settings.distance, a));
+    const home = () => matching() ? poster() : fit(a => (keeping() ? PS.world.keeperView : PS.world.takerView)(settings.distance, a));
     const where = V(), ahead = V(), quat = new T.Quaternion();
     // In front of a player, moving along with them.
     function portrait(p, body, back, side, up, fov) {
@@ -69,15 +72,22 @@
       return fit(a => ({ at: V(b.x * 0.12 + 0.9, 3.1, z), look: V(b.x * 0.2, 1.15, 0), fov: clamp(2 * Math.atan(5.4 / z / a) * 180 / Math.PI, 20, 72) }));
     }
     let shot = null;                                       // the moving camera in use, if any
+    // Behind the match menu: you in the shirt you picked.
+    const poster = () => keeping() ? portrait(keeper, keeperBody, 3.4, -0.75, 1.42, 33) : portrait(taker, takerBody, 3.1, -0.7, 1.45, 33);
 
     // ---------------------------------------------------------------- Putting everyone in place
     function dress() {
-      const me = keeping();
+      const me = keeping(); keeperBody.group.visible = !matching() || me; takerBody.group.visible = !matching() || !me;
+      if (matching()) {
+        const c = PS.CLUBS[settings.club], other = PS.CLUBS[settings.club === 'city' ? 'united' : 'city'], f = PS.FORMATION.find(p => p.id === settings.position), who = Object.assign({}, PS.YOU_SHOOTER, { number: f.number, boots: LIME });
+        (me ? keeperBody : takerBody).dress(me ? c.keeper : c.kit, who); title.set([c.name.toUpperCase(), c.colour, c.deep], ['V ' + other.name.toUpperCase(), '#f7faf2', '#6d7f75'], true); day.decor(c, other); return;
+      }
+      title.set(['PENALTY', LIME, '#5f7400'], ['SHOOT-OUT 3D', '#f7faf2', '#6d7f75']); day.decor();
       keeperBody.dress(me ? PS.KITS.you : PS.KITS.ai, me ? PS.YOU_KEEPER : PS.AI_KEEPER);
       takerBody.dress(me ? PS.KITS.ai : PS.KITS.you, me ? PS.AI_TEAM[marks.length % PS.AI_TEAM.length] : PS.YOU_SHOOTER);
     }
     function place() {
-      world.setDistance(settings.distance); duel.place(settings.distance); keeper.reset(); taker.reset(keeping()); taker.eager = false; keeper.goBig = false; keeper.clap = 0;
+      const d = matching() ? PS.DISTANCE.start : settings.distance; world.setDistance(d); duel.place(d); keeper.reset(); taker.reset(keeping()); taker.eager = false; keeper.goBig = false; keeper.clap = 0;
       ball.trail.clear(); target.hide(); banner.hide(); confetti.clear(); plan = kick = null; early = 0; rate = 1; shot = null; seen = null; wait();
     }
     const wait = () => { aiming = null; origin = null; };
@@ -89,19 +99,29 @@
 
     // ---------------------------------------------------------------- Menus
     function showMenu() {
+      if (state === 'match' || state === 'over') { day.pause(true); day.show(false); shot = shot || home; }
       if (state === 'flight') { wish = 'menu'; return; }
       if (state === 'after' && marks.length >= SHOTS) { finish(); return; }
       const glide = !shot;
       wish = ''; state = 'menu'; clock = 0; A.tension(0); U.speed(0); U.tip(''); U.note('');
       U.menu(true, canCarryOn()); title.holder.visible = true; dress(); place(); clearRoom(!glide); if (glide) world.go(home(), 4); else world.cut(home());
     }
-    const canCarryOn = () => !!round && marks.length < SHOTS && round.role === settings.role && round.level === settings.level;
+    const canCarryOn = () => matching() ? day.canCarryOn() : !!round && marks.length < SHOTS && round.role === settings.role && round.level === settings.level;
     function play() {
+      if (matching()) { kickOff(); return; }
       const glide = state === 'menu' ? 4 : 0;
       round = { role: settings.role, level: settings.level }; marks = []; sides = [];
       U.result(null); U.menu(false); U.hud(true, round.role); title.holder.visible = false; next(glide);
     }
-    function carryOn() { if (!canCarryOn()) return; U.menu(false); U.hud(true, round.role); title.holder.visible = false; next(4); }
+    // A new match. The first time it takes a moment to make both teams.
+    function kickOff() {
+      const cover = document.getElementById('loading'); cover.firstElementChild.textContent = 'The teams are coming out'; cover.hidden = false; cover.classList.remove('gone'); state = 'wait';
+      requestAnimationFrame(() => setTimeout(() => {
+        U.result(null); U.menu(false); U.hud(true, 'match'); U.tip(''); title.holder.visible = false; shot = null; free.w = free.h = 1; world.offset(0, 0, true); state = 'match'; day.start(); quiet = performance.now() + 1500; cover.classList.add('gone'); setTimeout(() => { if (cover.classList.contains('gone')) cover.hidden = true; }, 600);
+      }, 30));
+    }
+    function matchOver(r) { state = 'over'; remember(); U.tip(''); U.note(''); U.fullTime(r); clearRoom(); }
+    function carryOn() { if (!canCarryOn()) return; if (matching()) { U.menu(false); U.hud(true, 'match'); title.holder.visible = false; shot = null; free.w = free.h = 1; world.offset(0, 0, true); state = 'match'; day.resume(); return; } U.menu(false); U.hud(true, round.role); title.holder.visible = false; next(4); }
     function openDistance() {
       if (state === 'flight') { wish = 'distance'; return; }
       if (state === 'after' && marks.length >= SHOTS) return;
@@ -112,11 +132,12 @@
       settings[name] = value; remember();
       if (name === 'sound') { A.start(); A.set(value); U.sound(value); }
       if (name === 'distance') { if (state === 'menu' || state === 'distance') { place(); world.go(home(), 6); } A.tick(); }
-      if (name === 'role') { dress(); place(); clearRoom(); world.cut(home()); }
-      if (name === 'role' || name === 'level') U.menu(true, canCarryOn());
+      if (name === 'role' || name === 'mode' || name === 'club' || name === 'position') { dress(); place(); clearRoom(); shot = matching() ? home : null; world.cut(home()); }
+      if (['role', 'level', 'mode', 'club', 'position'].includes(name)) { U.menu(true, canCarryOn()); if (name === 'mode') { clearRoom(true); world.cut(home()); } }
       if (name !== 'distance') A.click();
     }
     const U = PS.ui.init(settings, { change, play, carryOn, menu: showMenu, openDistance, closeDistance() { U.sheet(false); next(5); } });
+    const day = PS.matchday.create(world, U, settings, { menu: showMenu, over: matchOver, fit });
 
     // ---------------------------------------------------------------- One shot
     // glide: camera speed to move over there; without it the picture cuts straight to the next shot.
@@ -268,18 +289,20 @@
     let origin = null, aiming = null, keySpot = { x: 0, y: 1.1 }, keyDive = 0;
     const input = PS.input.listen(canvas, {
       down(p) {
-        A.start();
+        A.start(); if (state === 'match' || state === 'over') return;
         if (state === 'after') { if (clock > 0.7) skip(); return; }
         origin = p;
         if (keeping()) { if (settings.controls === 'tap') { const g = onGoalFromBehind(p.x, p.y); if (g) dive(g.right, g.y); } }
         else if (state === 'ready' && settings.controls === 'tap') aiming = { by: 'finger', t: 0, x: p.x, y: p.y, lift: p.touch ? size() * 0.13 : 0 };
       },
       move(p, path) {
+        if (state === 'match' || state === 'over') return;
         if (keeping()) { if (settings.controls === 'swipe') swiped(p); return; }
         if (state !== 'ready') return;
         if (aiming && aiming.by === 'finger') { aiming.x = p.x; aiming.y = p.y; } else if (settings.controls === 'swipe') { const a = fromSwipe(path); if (a) preview(a); else target.hide(0.1); }
       },
       up(p, path) {
+        if (state === 'match' || state === 'over') return;
         if (keeping()) { if (settings.controls === 'swipe' && origin) swiped(p, true); origin = null; return; }
         if (state !== 'ready') return;
         if (aiming && aiming.by === 'finger') { const g = onGoal(p.x, p.y - aiming.lift), k = charge(aiming.t); aiming = null; if (g) shoot(g.x, g.y, k, 0); else target.hide(0.1); return; }
@@ -289,7 +312,7 @@
       },
       cancel() { origin = null; aiming = null; if (state === 'ready') target.hide(0.1); },
       key(name, pressed, held) {
-        if (pressed) A.start();
+        if (pressed) A.start(); if (state === 'match' || state === 'over' || state === 'wait') return;
         if (name === 'menu') { if (pressed) { if (playing()) showMenu(); else if (state === 'distance') { U.sheet(false); next(5); } else if (state === 'menu') carryOn(); } return; }
         if (state === 'after') { if (pressed && clock > 0.7) skip(); return; }
         if (keeping()) { if (pressed && name !== 'go' && (state === 'run' || state === 'flight')) { lastHeld = new Set(held); if (keeper.state === 'ready' && !keyDive) keyDive = 0.045; else if (keeper.state === 'dive' && keeper.t < 0.14) steerKeys(held); } return; }
@@ -370,11 +393,13 @@
       }
     }
 
+    // On the match menu you look into the camera.
+    const posing = () => matching() && state === 'menu', into = (body, out) => body.group.worldToLocal(out.copy(camera.position));
     function move(dt) {
-      const b = duel.at, D = settings.distance;
-      look2.set(-b.x, b.y, D - b.z); taker.update(dt, look2);
+      const b = duel.at, D = matching() ? PS.DISTANCE.start : settings.distance;
+      look2.set(-b.x, b.y, D - b.z); if (posing()) into(takerBody, look2); taker.update(dt, look2);
       const late = state === 'run' && taker.t >= 0 ? taker.t : -1; if (late >= 0) strike(late);
-      look.set(b.x, b.y, b.z - PS.duel.STAND); keeper.update(dt, look);
+      look.set(b.x, b.y, b.z - PS.duel.STAND); if (posing()) into(keeperBody, look); keeper.update(dt, look);
       if (keeper.thud) { keeper.thud = false; A.thud(); world.shake(0.2); }
       hear(duel.update(late >= 0 ? late : dt, rate, keeping() ? level().reach : level().aiReach));
       goal.net.update(dt * rate, duel.ball);
@@ -407,21 +432,23 @@
     function frame(now) {
       requestAnimationFrame(frame);
       const real = (now - last) / 1000; last = now; if (document.hidden || real <= 0) return;
-      const dt = Math.min(real, 0.05); tune(real);
+      const dt = Math.min(real, 0.05); tune(real); if (state === 'match' || state === 'over') { day.frame(dt); world.render(); return; }
+      if (state === 'menu' && matching() && ++idle % 6 === 0) day.build();
       if (state !== 'menu' && state !== 'distance' && state !== 'result') advance(dt); else clock += dt;
       move(dt); draw(dt);
     }
 
-    function resize() { world.resize(innerWidth, innerHeight); clearRoom(true); world.cut(shot ? shot() : home()); }
+    let idle = 0;
+    function resize() { world.resize(innerWidth, innerHeight); if (state === 'match' || state === 'over') { clearRoom(true); day.resize(); return; } clearRoom(true); world.cut(shot ? shot() : home()); }
     addEventListener('resize', resize);
-    document.addEventListener('visibilitychange', () => { A.sleep(document.hidden); if (document.hidden && state === 'run') next(); });
+    document.addEventListener('visibilitychange', () => { A.sleep(document.hidden); if (document.hidden && state === 'run') next(); if (document.hidden && state === 'match') showMenu(); });
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); problem('The picture was lost. Reload the page to carry on.'); });
     // Browsers only allow sound after a tap or a key; which event counts differs from one to the next.
     for (const n of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(n, () => A.start(), { passive: true, capture: true });
 
     // Draw everything once behind the loading screen, so nothing stutters when it is first needed.
     A.set(settings.sound); U.sound(settings.sound); world.resize(innerWidth, innerHeight);
-    U.menu(true, false); title.holder.visible = true; dress(); place(); scoreboard(); clearRoom(true); world.cut(home());
+    U.menu(true, false); title.holder.visible = true; dress(); place(); scoreboard(); clearRoom(true); if (matching()) shot = home; world.cut(home());
     for (const c of new Set(Object.values(WORDS).join('') + 'TOPCORNERWHATASVEINFFBU')) if (PS.LETTERS[c]) PS.words.word(c, null, null);
     banner.show('GOAL!', LIME, LIME_SIDE, 9); confetti.burst(V(0, 1, 0), ['#fff'], 1); target.at(0, 1, '#fff'); target.close(0.5, RED); target.power(0.5, 0.7); target.path([[0, 1, 5], [0, 1, 0]]);
     await Promise.race([world.prepare(), new Promise(ok => setTimeout(ok, 8000))]);
@@ -430,7 +457,7 @@
     last = performance.now(); quiet = last + 1500; requestAnimationFrame(frame);
 
     // A look inside, for trying things out in the browser's console.
-    PS.game = { settings, world, duel, shoot, dive, look: () => ({ state, clock, marks: marks.slice(), rate, result: duel.result, plan, kick, runTime: taker.t, keeper: keeper.state, ratio: world.size.ratio }) };
+    PS.game = { settings, world, duel, shoot, dive, day, look: () => ({ state, clock, marks: marks.slice(), rate, result: duel.result, plan, kick, runTime: taker.t, keeper: keeper.state, ratio: world.size.ratio }) };
   }
 
   start();

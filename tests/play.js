@@ -44,4 +44,7 @@ function takeShot(o) {
   return { result: duel.result || 'none', plan, kick, duel, keeper };
 }
 
-module.exports = { PS, THREE, seeded, newKeeper, faceShot, takeShot };
+// Eleven against eleven. Only the goalkeepers need a body, because the ball bounces off them.
+const newMatch = o => new PS.match.Match(Object.assign({ level: 'medium' }, o, { runner: p => p.keeper ? new PS.runner.Runner(new PS.rig.Rig(skeleton()), true) : null }));
+
+module.exports = { PS, THREE, seeded, newKeeper, faceShot, takeShot, newMatch, FRAME };
